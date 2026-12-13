@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidImage() {
+      return request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Public item images (Lost & Found reports, chat attachments)
+    match /item-images/{userId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidImage();
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Public profile pictures
+    match /profile-images/{userId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidImage();
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Private ownership proof documents — never publicly readable
+    match /ownership-proofs/{userId}/{fileName} {
+      allow read: if isSignedIn()
+        && (request.auth.uid == userId
+            || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidImage();
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+  }
+}
